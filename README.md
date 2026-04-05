@@ -1,32 +1,44 @@
 # swift-llama
 
-**Run LLMs natively in Swift. Actor-safe. Streaming. Tool-calling. Metal-accelerated.**
+Run LLMs on Apple devices with Swift. Wraps [llama.cpp](https://github.com/ggml-org/llama.cpp) with a native Swift API.
 
 ![Swift 6](https://img.shields.io/badge/Swift-6.0-orange) ![Platforms](https://img.shields.io/badge/Platforms-macOS%2014%20%7C%20iOS%2017%20%7C%20visionOS-blue) ![License](https://img.shields.io/badge/License-MIT-green)
 
-A production-grade Swift package for running LLMs locally via [llama.cpp](https://github.com/ggml-org/llama.cpp). Built for Swift 6 strict concurrency with actors, `async/await`, and `AsyncThrowingStream`.
+Load a GGUF model, stream tokens, parse tool calls, all from Swift. The inference runs on an actor so you get Swift 6 concurrency safety without thinking about it. Metal GPU acceleration works out of the box on Apple Silicon.
 
-## Features
+No dependencies beyond llama.cpp itself (shipped as a pre-built xcframework).
 
-- **Actor-isolated inference** — thread-safe by design, Swift 6 strict concurrency
-- **Streaming tokens** — `AsyncThrowingStream` for real-time token generation
-- **Chat templates** — Gemma, Llama 3, Mistral, ChatML built-in, or bring your own
-- **Tool call parsing** — streaming state machine detects tool calls as they generate
-- **Model downloader** — download GGUF models from HuggingFace with progress + SHA256 verification
-- **Metal GPU acceleration** — configurable GPU layer offloading
-- **Model catalog** — pre-defined popular models with recommended configs
-- **Zero external dependencies** — just llama.cpp (pre-built xcframework)
+```
+┌─────────────────────────────────────────────────────┐
+│                    Your Swift App                     │
+├─────────────────────────────────────────────────────┤
+│  SwiftLlama                                          │
+│  ┌──────────┐ ┌────────────┐ ┌───────────────────┐  │
+│  │ LlamaActor│ │ChatTemplate│ │  ToolCallParser   │  │
+│  │ (async)  │ │ .gemma     │ │ streaming detect  │  │
+│  └────┬─────┘ │ .llama3    │ └───────────────────┘  │
+│       │       │ .mistral   │ ┌───────────────────┐  │
+│  ┌────┴─────┐ │ .chatML    │ │  ModelDownloader  │  │
+│  │ Sampling │ └────────────┘ │  HuggingFace+SHA  │  │
+│  │ temp/p/k │                └───────────────────┘  │
+│  └────┬─────┘                                        │
+│       │                                              │
+│  ┌────┴──────────────────────────────────────────┐  │
+│  │  LlamaModel + LlamaContext (llama.cpp C API)  │  │
+│  └───────────────────────────────────────────────┘  │
+├─────────────────────────────────────────────────────┤
+│  llama.cpp xcframework (Metal GPU)                   │
+└─────────────────────────────────────────────────────┘
+```
 
-## Quick Start
+## Quick start
 
 ```swift
 import SwiftLlama
 
-// Load a model
 let model = try LlamaModel(path: "path/to/model.gguf", config: .init(gpuLayers: .all))
 let llama = try LlamaActor(model: model)
 
-// Stream a response
 for try await chunk in llama.chat(messages: [.user("Hello!")], template: .gemma) {
     switch chunk {
     case .text(let token): print(token, terminator: "")
@@ -47,9 +59,18 @@ dependencies: [
 
 Then add `"SwiftLlama"` to your target dependencies.
 
+## What's in the box
+
+- Actor-isolated inference with `AsyncThrowingStream` for token streaming
+- Chat templates for Gemma, Llama 3, Mistral, and ChatML (or write your own)
+- A streaming tool call parser that detects function calls as tokens arrive
+- Model downloader that grabs GGUFs from HuggingFace with progress and SHA256 checks
+- A catalog of popular models with recommended configs
+- Configurable sampling (temperature, top-p, top-k, repeat penalty, or just `.greedy`)
+
 ## Usage
 
-### Model Loading
+### Loading a model
 
 ```swift
 let model = try LlamaModel(
@@ -62,7 +83,7 @@ let model = try LlamaModel(
 )
 ```
 
-### Streaming Chat
+### Streaming chat
 
 ```swift
 let llama = try LlamaActor(model: model, params: .balanced)
@@ -83,16 +104,16 @@ for try await chunk in stream {
 }
 ```
 
-### Chat Templates
+### Chat templates
 
 ```swift
-// Built-in templates
+// Pick a built-in format
 llama.chat(messages: messages, template: .gemma)
 llama.chat(messages: messages, template: .llama3)
 llama.chat(messages: messages, template: .mistral)
 llama.chat(messages: messages, template: .chatML)
 
-// Custom template
+// Or bring your own
 struct MyTemplate: ChatTemplateProtocol {
     let stopTokens = ["<|end|>"]
     func format(_ messages: [ChatMessage]) -> String { /* ... */ }
@@ -100,7 +121,7 @@ struct MyTemplate: ChatTemplateProtocol {
 llama.chat(messages: messages, template: .custom(MyTemplate()))
 ```
 
-### Sampling Parameters
+### Sampling
 
 ```swift
 // Presets
@@ -108,30 +129,29 @@ let llama = try LlamaActor(model: model, params: .greedy)
 let llama = try LlamaActor(model: model, params: .creative)
 let llama = try LlamaActor(model: model, params: .balanced)
 
-// Custom
+// Or tune it yourself
 let params = SamplingParams(temperature: 0.8, topP: 0.95, topK: 50, maxTokens: 4096)
 ```
 
-### Downloading Models
+### Downloading models
 
 ```swift
 let downloader = ModelDownloader()
 
-// From catalog
 for await event in downloader.download(model: ModelCatalog.recommended[0], to: modelsDir) {
     switch event {
     case .progress(let percent, _, _): print("\(Int(percent))%")
-    case .verifying: print("Verifying...")
+    case .verifying: print("Verifying checksum...")
     case .completed(let url): print("Done: \(url.path)")
     case .failed(let error): print("Error: \(error)")
     }
 }
 
-// Browse available models
+// See what's available
 let gemmaModels = ModelCatalog.models(for: .gemma)
 ```
 
-## Supported Models
+## Supported models
 
 | Model | Family | Size | Template |
 |-------|--------|------|----------|
@@ -142,18 +162,18 @@ let gemmaModels = ModelCatalog.models(for: .gemma)
 | Phi-3.5 Mini | Phi | 2.4 GB | `.chatML` |
 | Qwen 2.5 3B | Qwen | 2.1 GB | `.chatML` |
 
-Any GGUF model works — the catalog is just a convenience.
+Any GGUF model works. The catalog is there so you don't have to hunt for HuggingFace URLs.
 
 ## Requirements
 
 - macOS 14+ / iOS 17+ / visionOS 1+
 - Swift 6.0+
-- Apple Silicon recommended (Intel supported, slower)
+- Apple Silicon recommended (Intel works, just slower)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
 
-## Built by
+## Who made this
 
-[ProfClaw](https://github.com/profclaw) — makers of [ProfClaw Studio](https://profclaw.ai), the native macOS AI assistant.
+[ProfClaw](https://github.com/profclaw). We're building [ProfClaw Studio](https://profclaw.ai), a native macOS AI assistant that uses this package for local inference.

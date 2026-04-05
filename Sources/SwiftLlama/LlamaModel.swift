@@ -31,10 +31,9 @@ public final class LlamaModel: @unchecked Sendable {
         Self.logger.info("Model loaded: \(path), GPU layers: \(config.gpuLayers.rawValue)")
     }
 
-    // TODO: uncomment when LlamaContext is implemented
-    // public func makeContext() throws -> LlamaContext {
-    //     try LlamaContext(model: self)
-    // }
+    public func makeContext() throws -> LlamaContext {
+        try LlamaContext(model: self)
+    }
 
     deinit {
         llama_model_free(model)

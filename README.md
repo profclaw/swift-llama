@@ -8,27 +8,25 @@ Load a GGUF model, stream tokens, parse tool calls, all from Swift. The inferenc
 
 No dependencies beyond llama.cpp itself (shipped as a pre-built xcframework).
 
-```
-┌─────────────────────────────────────────────────────┐
-│                    Your Swift App                     │
-├─────────────────────────────────────────────────────┤
-│  SwiftLlama                                          │
-│  ┌──────────┐ ┌────────────┐ ┌───────────────────┐  │
-│  │ LlamaActor│ │ChatTemplate│ │  ToolCallParser   │  │
-│  │ (async)  │ │ .gemma     │ │ streaming detect  │  │
-│  └────┬─────┘ │ .llama3    │ └───────────────────┘  │
-│       │       │ .mistral   │ ┌───────────────────┐  │
-│  ┌────┴─────┐ │ .chatML    │ │  ModelDownloader  │  │
-│  │ Sampling │ └────────────┘ │  HuggingFace+SHA  │  │
-│  │ temp/p/k │                └───────────────────┘  │
-│  └────┬─────┘                                        │
-│       │                                              │
-│  ┌────┴──────────────────────────────────────────┐  │
-│  │  LlamaModel + LlamaContext (llama.cpp C API)  │  │
-│  └───────────────────────────────────────────────┘  │
-├─────────────────────────────────────────────────────┤
-│  llama.cpp xcframework (Metal GPU)                   │
-└─────────────────────────────────────────────────────┘
+```mermaid
+graph TD
+    App[Your Swift App] --> Actor[LlamaActor<br/>async streaming]
+    App --> Templates[ChatTemplate<br/>.gemma .llama3 .mistral .chatML]
+    App --> Parser[ToolCallParser<br/>streaming detection]
+    App --> Downloader[ModelDownloader<br/>HuggingFace + SHA256]
+
+    Actor --> Sampling[LlamaSampling<br/>temp / top-p / top-k]
+    Sampling --> Core[LlamaModel + LlamaContext]
+    Core --> XCF[llama.cpp xcframework<br/>Metal GPU]
+
+    style App fill:#1a1a2e,stroke:#e94560,color:#fff
+    style Actor fill:#16213e,stroke:#0f3460,color:#fff
+    style Templates fill:#16213e,stroke:#0f3460,color:#fff
+    style Parser fill:#16213e,stroke:#0f3460,color:#fff
+    style Downloader fill:#16213e,stroke:#0f3460,color:#fff
+    style Sampling fill:#0f3460,stroke:#533483,color:#fff
+    style Core fill:#0f3460,stroke:#533483,color:#fff
+    style XCF fill:#533483,stroke:#e94560,color:#fff
 ```
 
 ## Quick start

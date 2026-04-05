@@ -3,7 +3,7 @@ public protocol ChatTemplateProtocol: Sendable {
     var stopTokens: [String] { get }
 }
 
-public enum ChatTemplate {
+public enum ChatTemplate: Sendable {
     case gemma
     case llama3
     case mistral

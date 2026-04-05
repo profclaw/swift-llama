@@ -118,4 +118,36 @@ public actor LlamaActor {
 
         continuation.finish()
     }
+
+    public func chat(
+        messages: [ChatMessage],
+        params: SamplingParams = .balanced,
+        template: ChatTemplate = .gemma
+    ) -> AsyncThrowingStream<StreamChunk, Error> {
+        let prompt = template.format(messages)
+
+        return AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    var parser = ToolCallParser()
+
+                    for try await token in self.generate(prompt: prompt, params: params) {
+                        let chunks = parser.process(token)
+                        for chunk in chunks {
+                            continuation.yield(chunk)
+                        }
+                    }
+
+                    let remaining = parser.flush()
+                    for chunk in remaining {
+                        continuation.yield(chunk)
+                    }
+
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
 }
